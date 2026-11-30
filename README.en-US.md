@@ -11,7 +11,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Brings up this service plus its own Postgres. API on `localhost:8083`, Swagger at `/swagger`.
+Brings up this service plus its own Postgres, MongoDB (reviews) and Redis (cache). API on `localhost:8083`, Swagger at `/swagger`.
 
 ## Run as part of the system
 
@@ -23,7 +23,10 @@ Deployed by the [`orchestration`](https://github.com/tc2-fiap/orchestration) Hel
 - Full CRUD with pagination and FluentValidation, JWT-protected like every other service (a token minted by [`users-api`](https://github.com/tc2-fiap/users-api) is accepted here without any shared config beyond the identical signing secret).
 - Seeds itself with 8 real games (real cover art, realistic BRL prices) at startup if the catalog is empty — idempotent, never re-seeds or resets admin edits.
 - [`orders-api`](https://github.com/tc2-fiap/orders-api) reads a game's price synchronously from here (`GET /api/catalog/{id}`) when a purchase is placed — the one synchronous call in an otherwise event-driven system (`instructions.md` §6).
-- `GET /api/quotations/usd-brl` — a live USD→BRL rate (Frankfurter, falling back to ExchangeRate-API), cached in-memory for an hour. Used only for display: the frontend converts a game's BRL price to USD when the language toggle is English, and no backend price field ever changes meaning (`../documentation/spec/notes.md` 39).
+- `GET /api/quotations/usd-brl` — a live USD→BRL rate (Frankfurter, falling back to ExchangeRate-API), cached in Redis for an hour. Used only for display: the frontend converts a game's BRL price to USD when the language toggle is English, and no backend price field ever changes meaning (`../documentation/spec/notes.md` 39).
+
+- **Reviews in MongoDB** (polyglot persistence, `../documentation/spec/notes.md` 100) — `GET /api/catalog/{id}/reviews`, `GET .../reviews/summary` (count + average), `PUT .../reviews/mine` (create or overwrite the caller's own review, rating 1–5, optional comment) and `DELETE .../reviews/mine`. One review per user per game, enforced by a unique Mongo index. The game stays in Postgres; the review only references its id.
+- **Redis cache** (`IDistributedCache`) over the catalog list, single games, the USD/BRL rate and review summaries, invalidated on every write. A Redis outage degrades to cache misses — it never fails a request. Without `Redis:Host` configured the service falls back to an in-process cache.
 
 ## Test
 

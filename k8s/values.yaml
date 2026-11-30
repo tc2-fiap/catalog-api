@@ -15,6 +15,16 @@ postgres:
   username: catalog_role
   searchPath: catalog
 
+mongo:
+  host: mongo
+  port: "27017"
+  database: catalog_reviews
+  username: catalog_role
+
+redis:
+  host: redis
+  port: "6379"
+
 quotation:
   frankfurterBaseUrl: https://api.frankfurter.dev
   exchangeRateApiBaseUrl: https://open.er-api.com

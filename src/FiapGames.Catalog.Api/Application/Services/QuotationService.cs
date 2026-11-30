@@ -1,7 +1,6 @@
 using FiapGames.Catalog.Api.Application.Abstractions;
 using FiapGames.Catalog.Api.Application.Dtos;
 using FiapGames.Shared.Kernel.Results;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace FiapGames.Catalog.Api.Application.Services;
 
@@ -12,13 +11,13 @@ public sealed class QuotationService : IQuotationService
     // Tried in registration order — Frankfurter first, ExchangeRate-API as
     // fallback. See Program.cs for how that order is wired.
     private readonly IReadOnlyList<IQuotationProvider> _providers;
-    private readonly IMemoryCache _cache;
+    private readonly ICacheService _cache;
     private readonly TimeSpan _cacheTtl;
     private readonly ILogger<QuotationService> _logger;
 
     public QuotationService(
         IEnumerable<IQuotationProvider> providers,
-        IMemoryCache cache,
+        ICacheService cache,
         IConfiguration configuration,
         ILogger<QuotationService> logger)
     {
@@ -30,7 +29,8 @@ public sealed class QuotationService : IQuotationService
 
     public async Task<Result<QuotationResponse>> GetUsdToBrlAsync(CancellationToken cancellationToken = default)
     {
-        if (_cache.TryGetValue(CacheKey, out QuotationResponse? cached) && cached is not null)
+        var cached = await _cache.GetAsync<QuotationResponse>(CacheKey, cancellationToken);
+        if (cached is not null)
             return Result.Success(cached);
 
         foreach (var provider in _providers)
@@ -40,7 +40,7 @@ public sealed class QuotationService : IQuotationService
                 continue;
 
             var response = new QuotationResponse(rate.Value, DateOnly.FromDateTime(DateTime.UtcNow), provider.Name);
-            _cache.Set(CacheKey, response, _cacheTtl);
+            await _cache.SetAsync(CacheKey, response, _cacheTtl, cancellationToken);
             return Result.Success(response);
         }
 

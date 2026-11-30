@@ -9,6 +9,12 @@ data:
   POSTGRES_DATABASE: {{ .Values.postgres.database | quote }}
   POSTGRES_USERNAME: {{ .Values.postgres.username | quote }}
   POSTGRES_SEARCHPATH: {{ .Values.postgres.searchPath | quote }}
+  MONGO_HOST: {{ .Values.mongo.host | quote }}
+  MONGO_PORT: {{ .Values.mongo.port | quote }}
+  MONGO_DATABASE: {{ .Values.mongo.database | quote }}
+  MONGO_USERNAME: {{ .Values.mongo.username | quote }}
+  REDIS_HOST: {{ .Values.redis.host | quote }}
+  REDIS_PORT: {{ .Values.redis.port | quote }}
   RABBITMQ_HOST: "rabbitmq"
   RABBITMQ_VIRTUALHOST: "/"
   QUOTATION_FRANKFURTER_BASE_URL: {{ .Values.quotation.frankfurterBaseUrl | quote }}

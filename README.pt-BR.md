@@ -11,7 +11,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Sobe este serviço mais seu próprio Postgres. API em `localhost:8083`, Swagger em `/swagger`.
+Sobe este serviço mais seu próprio Postgres, MongoDB (avaliações) e Redis (cache). API em `localhost:8083`, Swagger em `/swagger`.
 
 ## Rodar como parte do sistema
 
@@ -23,7 +23,10 @@ Implantado pelo chart Helm [`orchestration`](https://github.com/tc2-fiap/orchest
 - CRUD completo com paginação e FluentValidation, protegido por JWT como todo outro serviço (um token emitido pelo [`users-api`](https://github.com/tc2-fiap/users-api) é aceito aqui sem nenhuma configuração compartilhada além do segredo de assinatura idêntico).
 - Se auto-semeia com 8 jogos reais (capas reais, preços realistas em BRL) na inicialização, se o catálogo estiver vazio — idempotente, nunca re-semeia nem desfaz edições de admin.
 - O [`orders-api`](https://github.com/tc2-fiap/orders-api) lê o preço de um jogo de forma síncrona daqui (`GET /api/catalog/{id}`) quando uma compra é feita — a única chamada síncrona em um sistema por outro lado orientado a eventos (`instructions.md` §6).
-- `GET /api/quotations/usd-brl` — uma cotação USD→BRL ao vivo (Frankfurter, com fallback para ExchangeRate-API), cacheada em memória por uma hora. Usada só para exibição: o frontend converte o preço em BRL de um jogo para USD quando o idioma da interface está em inglês, e nenhum campo de preço no backend muda de significado (`../documentation/spec/notes.md` 39).
+- `GET /api/quotations/usd-brl` — uma cotação USD→BRL ao vivo (Frankfurter, com fallback para ExchangeRate-API), cacheada no Redis por uma hora. Usada só para exibição: o frontend converte o preço em BRL de um jogo para USD quando o idioma da interface está em inglês, e nenhum campo de preço no backend muda de significado (`../documentation/spec/notes.md` 39).
+
+- **Avaliações no MongoDB** (persistência poliglota, `../documentation/spec/notes.md` 100) — `GET /api/catalog/{id}/reviews`, `GET .../reviews/summary` (contagem + média), `PUT .../reviews/mine` (cria ou sobrescreve a avaliação do próprio usuário, nota 1–5, comentário opcional) e `DELETE .../reviews/mine`. Uma avaliação por usuário por jogo, garantida por um índice único no Mongo. O jogo continua no Postgres; a avaliação só referencia o id dele.
+- **Cache Redis** (`IDistributedCache`) sobre a listagem do catálogo, jogos individuais, a cotação USD/BRL e os resumos de avaliações, invalidado a cada escrita. Uma queda do Redis degrada para cache miss — nunca derruba uma requisição. Sem `Redis:Host` configurado, o serviço usa um cache em processo.
 
 ## Testar
 

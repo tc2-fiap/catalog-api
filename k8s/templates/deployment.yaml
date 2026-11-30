@@ -51,6 +51,37 @@ spec:
                 configMapKeyRef:
                   name: catalog-api-config
                   key: POSTGRES_PORT
+        # Same cold-start race as Postgres above, for MongoDB: ensures the
+        # reviews indexes can be created on boot instead of crashing the pod.
+        - name: wait-for-mongo
+          image: busybox:1.36
+          securityContext:
+            runAsUser: 65534
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 50m
+              memory: 32Mi
+          command:
+            - sh
+            - -c
+            - until nc -z "$MONGO_HOST" "$MONGO_PORT"; do echo waiting for mongo; sleep 2; done
+          env:
+            - name: MONGO_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: catalog-api-config
+                  key: MONGO_HOST
+            - name: MONGO_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: catalog-api-config
+                  key: MONGO_PORT
       containers:
         - name: catalog-api
           securityContext:
@@ -101,6 +132,46 @@ spec:
                 secretKeyRef:
                   name: postgres-credentials
                   key: CATALOG_DB_PASSWORD
+            - name: Mongo__Host
+              valueFrom:
+                configMapKeyRef:
+                  name: catalog-api-config
+                  key: MONGO_HOST
+            - name: Mongo__Port
+              valueFrom:
+                configMapKeyRef:
+                  name: catalog-api-config
+                  key: MONGO_PORT
+            - name: Mongo__Database
+              valueFrom:
+                configMapKeyRef:
+                  name: catalog-api-config
+                  key: MONGO_DATABASE
+            - name: Mongo__Username
+              valueFrom:
+                configMapKeyRef:
+                  name: catalog-api-config
+                  key: MONGO_USERNAME
+            - name: Mongo__Password
+              valueFrom:
+                secretKeyRef:
+                  name: mongo-credentials
+                  key: CATALOG_MONGO_PASSWORD
+            - name: Redis__Host
+              valueFrom:
+                configMapKeyRef:
+                  name: catalog-api-config
+                  key: REDIS_HOST
+            - name: Redis__Port
+              valueFrom:
+                configMapKeyRef:
+                  name: catalog-api-config
+                  key: REDIS_PORT
+            - name: Redis__Password
+              valueFrom:
+                secretKeyRef:
+                  name: redis-credentials
+                  key: REDIS_PASSWORD
             - name: RabbitMq__Host
               valueFrom:
                 configMapKeyRef:

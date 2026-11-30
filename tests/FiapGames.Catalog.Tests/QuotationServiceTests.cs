@@ -1,7 +1,10 @@
 using FiapGames.Catalog.Api.Application.Abstractions;
 using FiapGames.Catalog.Api.Application.Services;
 using FiapGames.Shared.Kernel.Results;
+using FiapGames.Catalog.Api.Infrastructure.Caching;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
@@ -12,7 +15,11 @@ public class QuotationServiceTests
 {
     private readonly IQuotationProvider _frankfurter = Substitute.For<IQuotationProvider>();
     private readonly IQuotationProvider _exchangeRateApi = Substitute.For<IQuotationProvider>();
-    private readonly IMemoryCache _cache = new MemoryCache(new MemoryCacheOptions());
+    // A real (in-process) distributed cache, so the second-call test proves the
+    // QuotationService -> ICacheService -> IDistributedCache round trip, not a mock.
+    private readonly ICacheService _cache = new DistributedCacheService(
+        new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())),
+        Substitute.For<ILogger<DistributedCacheService>>());
     private readonly QuotationService _sut;
 
     public QuotationServiceTests()

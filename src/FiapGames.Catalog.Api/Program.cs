@@ -4,13 +4,20 @@ using FiapGames.Catalog.Api.Application.Validators;
 using FiapGames.Catalog.Api.Consumers;
 using FiapGames.Catalog.Api.Domain;
 using FiapGames.Catalog.Api.Endpoints;
+using FiapGames.Catalog.Api.Infrastructure.Caching;
 using FiapGames.Catalog.Api.Infrastructure.Http;
+using FiapGames.Catalog.Api.Infrastructure.Mongo;
 using FiapGames.Catalog.Api.Infrastructure.Persistence;
 using FiapGames.Shared.Infrastructure.Extensions;
 using FluentValidation;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
+using MongoDB.Bson;
+using MongoDB.Bson.Serialization;
+using MongoDB.Bson.Serialization.Serializers;
+using MongoDB.Driver;
+using Prometheus;
 using Serilog;
 using Serilog.Formatting.Compact;
 
@@ -45,6 +52,7 @@ builder.Services.AddGlobalExceptionHandling();
 
 builder.Services.AddScoped<IGameRepository, GameRepository>();
 builder.Services.AddScoped<IGameService, GameService>();
+builder.Services.AddScoped<IReviewService, ReviewService>();
 builder.Services.AddValidatorsFromAssemblyContaining<CreateGameRequestValidator>();
 
 // Frankfurter tried first, ExchangeRate-API as fallback — order comes from
@@ -61,8 +69,47 @@ builder.Services.AddHttpClient<ExchangeRateApiQuotationProvider>(client =>
 });
 builder.Services.AddScoped<IQuotationProvider>(sp => sp.GetRequiredService<FrankfurterQuotationProvider>());
 builder.Services.AddScoped<IQuotationProvider>(sp => sp.GetRequiredService<ExchangeRateApiQuotationProvider>());
-builder.Services.AddMemoryCache();
 builder.Services.AddScoped<IQuotationService, QuotationService>();
+
+// MongoDB (polyglot persistence): game reviews. The connection string is
+// built from parts for the same reason as Postgres above — only the
+// credentials come from a Secret. Standard GUID representation is pinned so
+// the stored UUIDs are readable by any other driver/tool, not just .NET's.
+BsonSerializer.TryRegisterSerializer(new GuidSerializer(GuidRepresentation.Standard));
+var mongoUser = builder.Configuration["Mongo:Username"];
+var mongoCredentials = string.IsNullOrEmpty(mongoUser)
+    ? string.Empty
+    : $"{Uri.EscapeDataString(mongoUser)}:{Uri.EscapeDataString(builder.Configuration["Mongo:Password"] ?? string.Empty)}@";
+var mongoDatabaseName = builder.Configuration["Mongo:Database"] ?? "catalog_reviews";
+var mongoConnectionString =
+    $"mongodb://{mongoCredentials}{builder.Configuration["Mongo:Host"] ?? "localhost"}:{builder.Configuration["Mongo:Port"] ?? "27017"}/{mongoDatabaseName}";
+
+builder.Services.AddSingleton<IMongoClient>(_ => new MongoClient(mongoConnectionString));
+builder.Services.AddSingleton(sp => sp.GetRequiredService<IMongoClient>().GetDatabase(mongoDatabaseName));
+builder.Services.AddScoped<IReviewRepository, ReviewRepository>();
+
+// Redis (distributed cache) when Redis:Host is set; an in-process fallback
+// otherwise so a bare `dotnet run` / the unit tests need no Redis. abortConnect
+// =false: a Redis outage at boot must not stop the API — DistributedCacheService
+// turns every cache failure into a plain cache miss.
+var redisHost = builder.Configuration["Redis:Host"];
+if (!string.IsNullOrWhiteSpace(redisHost))
+{
+    var redisPassword = builder.Configuration["Redis:Password"];
+    builder.Services.AddStackExchangeRedisCache(options =>
+    {
+        options.Configuration =
+            $"{redisHost}:{builder.Configuration["Redis:Port"] ?? "6379"}" +
+            (string.IsNullOrEmpty(redisPassword) ? string.Empty : $",password={redisPassword}") +
+            ",abortConnect=false,connectTimeout=2000,syncTimeout=1000";
+        options.InstanceName = "fiap-games:";
+    });
+}
+else
+{
+    builder.Services.AddDistributedMemoryCache();
+}
+builder.Services.AddSingleton<ICacheService, DistributedCacheService>();
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
@@ -127,6 +174,8 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<GamesDbContext>();
     db.Database.Migrate();
 
+    await ReviewRepository.EnsureIndexesAsync(scope.ServiceProvider.GetRequiredService<IMongoDatabase>());
+
     // Bootstrap: an empty catalog makes for an empty demo (GETTING_STARTED's
     // walkthrough browses `GET /api/catalog` immediately after cluster
     // bring-up). Idempotent — only seeds once, the same "if empty" shape as
@@ -145,9 +194,20 @@ using (var scope = app.Services.CreateScope())
     }
 }
 
+// Prometheus request metrics (latency histogram, count by status code).
+// Deliberately the FIRST middleware, outside UseExceptionHandler: an unhandled
+// exception only becomes a 500 once the exception handler has run, so metrics
+// placed inside it never see that status and silently drop every 5xx -- found
+// by measurement (6 real 500s absent from the error-rate panel). It also runs
+// before authentication, so 401/403 are counted. The /metrics endpoint is
+// cluster-internal only: Kong has no route to it and a NetworkPolicy lets
+// only Prometheus reach this pod's port.
+app.UseHttpMetrics();
+
 app.UseExceptionHandler();
 
 app.UseSerilogRequestLogging();
+
 
 app.UseSwagger();
 app.UseSwaggerUI();
@@ -168,9 +228,11 @@ static IResult GetVersion()
 }
 
 app.MapHealthChecks("/health");
+app.MapMetrics();
 app.MapGet("/version", GetVersion);
 
 app.MapGameEndpoints(GetVersion);
+app.MapReviewEndpoints();
 app.MapQuotationEndpoints();
 
 try

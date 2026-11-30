@@ -12,12 +12,13 @@ namespace FiapGames.Catalog.Tests;
 public class GameServiceTests
 {
     private readonly IGameRepository _repository = Substitute.For<IGameRepository>();
+    private readonly ICacheService _cache = Substitute.For<ICacheService>();
     private readonly GameService _sut;
 
     public GameServiceTests()
     {
         var logger = Substitute.For<ILogger<GameService>>();
-        _sut = new GameService(_repository, logger);
+        _sut = new GameService(_repository, _cache, logger);
     }
 
     [Fact]
@@ -105,5 +106,60 @@ public class GameServiceTests
         await _sut.SearchAsync(new PagedRequest(), null, null, null, null, null, "price", "desc");
 
         await _repository.Received(1).SearchPagedAsync(Arg.Any<PagedRequest>(), null, null, null, null, null, "price", "desc", Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_WhenCached_DoesNotHitTheRepository()
+    {
+        var cached = GameResponse.FromDomain(new Game("Cached", "Genre", "PC", 5m, new DateOnly(2020, 1, 1)));
+        _cache.GetAsync<GameResponse>($"catalog:game:{cached.Id}", Arg.Any<CancellationToken>()).Returns(cached);
+
+        var result = await _sut.GetByIdAsync(cached.Id);
+
+        Assert.Equal(cached, result.Value);
+        await _repository.DidNotReceive().GetByIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_OnMiss_ReadsTheRepositoryAndCachesTheResult()
+    {
+        var game = new Game("Fresh", "Genre", "PC", 5m, new DateOnly(2020, 1, 1));
+        _repository.GetByIdAsync(game.Id, Arg.Any<CancellationToken>()).Returns(game);
+
+        await _sut.GetByIdAsync(game.Id);
+
+        await _cache.Received(1).SetAsync($"catalog:game:{game.Id}", Arg.Any<GameResponse>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_EvictsTheGameAndInvalidatesEveryCachedList()
+    {
+        var game = new Game("Old", "Genre", "PC", 10m, new DateOnly(2020, 1, 1));
+        _repository.GetByIdAsync(game.Id, Arg.Any<CancellationToken>()).Returns(game);
+
+        await _sut.UpdateAsync(game.Id, new UpdateGameRequest("New", "Genre", "PC", 12m, new DateOnly(2020, 1, 1), null));
+
+        await _cache.Received(1).RemoveAsync($"catalog:game:{game.Id}", Arg.Any<CancellationToken>());
+        await _cache.Received(1).SetAsync("catalog:list:version", Arg.Any<string>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateAsync_InvalidatesEveryCachedList()
+    {
+        await _sut.CreateAsync(new CreateGameRequest("New", "Genre", "PC", 10m, new DateOnly(2020, 1, 1), null));
+
+        await _cache.Received(1).SetAsync("catalog:list:version", Arg.Any<string>(), Arg.Any<TimeSpan>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SearchAsync_WhenTheSameFiltersAreCached_SkipsTheRepository()
+    {
+        var cached = new PagedResult<GameResponse>([], 0, 1, 10);
+        _cache.GetAsync<PagedResult<GameResponse>>(Arg.Is<string>(k => k.StartsWith("catalog:list:")), Arg.Any<CancellationToken>()).Returns(cached);
+
+        var result = await _sut.SearchAsync(new PagedRequest(), null, null, null, null, null, null, null);
+
+        Assert.Same(cached, result);
+        await _repository.DidNotReceiveWithAnyArgs().SearchPagedAsync(default!, default, default, default, default, default, default, default);
     }
 }
