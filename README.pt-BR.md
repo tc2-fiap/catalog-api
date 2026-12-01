@@ -15,7 +15,7 @@ Sobe este serviço mais seu próprio Postgres, MongoDB (avaliações) e Redis (c
 
 ## Rodar como parte do sistema
 
-Implantado pelo chart Helm [`orchestration`](https://github.com/tc2-fiap/orchestration) junto com os outros serviços de backend e o frontend — ver [`../orchestration/README.pt-BR.md`](../orchestration/README.pt-BR.md). Acessado pelo Ingress compartilhado em `/api/catalog/*` e `/api/quotations/*`.
+Implantado pelo chart Helm [`orchestration`](https://github.com/tc2-fiap/orchestration) junto com os outros serviços de backend e o frontend — ver [`../orchestration/README.pt-BR.md`](../orchestration/README.pt-BR.md). Acessado pelo API Gateway Kong (a entrada única) em `/api/catalog/*` e `/api/quotations/*`.
 
 ## O que tem aqui
 

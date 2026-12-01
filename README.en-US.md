@@ -15,7 +15,7 @@ Brings up this service plus its own Postgres, MongoDB (reviews) and Redis (cache
 
 ## Run as part of the system
 
-Deployed by the [`orchestration`](https://github.com/tc2-fiap/orchestration) Helm chart alongside the other backend services and the frontend — see [`../orchestration/README.en-US.md`](../orchestration/README.en-US.md). Reached through the shared Ingress at `/api/catalog/*` and `/api/quotations/*`.
+Deployed by the [`orchestration`](https://github.com/tc2-fiap/orchestration) Helm chart alongside the other backend services and the frontend — see [`../orchestration/README.en-US.md`](../orchestration/README.en-US.md). Reached through the Kong API Gateway (the single entry point) at `/api/catalog/*` and `/api/quotations/*`.
 
 ## What's here
 
