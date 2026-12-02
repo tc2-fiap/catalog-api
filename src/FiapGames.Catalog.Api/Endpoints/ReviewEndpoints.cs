@@ -123,12 +123,8 @@ public static class ReviewEndpoints
     private static ReviewViewer ViewerOf(ClaimsPrincipal user, HttpContext http) =>
         new(TryGetUserId(user, out var id) ? id : null, user.IsInRole("Admin"), BearerToken(http));
 
-    /// <summary>The caller's own token, forwarded to orders-api and users-api so they can answer for that very user.</summary>
-    private static string? BearerToken(HttpContext http)
-    {
-        var header = http.Request.Headers.Authorization.ToString();
-        return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header["Bearer ".Length..].Trim() : null;
-    }
+    /// <summary>The caller's own token (header or session cookie), forwarded to orders-api and users-api so they can answer for that very user.</summary>
+    private static string? BearerToken(HttpContext http) => http.GetAccessToken();
 
     private static bool TryGetUserId(ClaimsPrincipal user, out Guid userId)
     {

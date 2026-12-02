@@ -73,7 +73,7 @@ services:
       Redis__Host: redis
       Redis__Port: "6379"
       Redis__Password: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
-      Jwt__Secret: ${JWT_SECRET:?JWT_SECRET must be set}
+      Jwt__PublicKeyPem: ${JWT_PUBLIC_KEY_PEM:?JWT_PUBLIC_KEY_PEM must be set}
       Jwt__Issuer: FiapGames
       Jwt__Audience: FiapGames.Client
       Jwt__ExpiryMinutes: "60"
