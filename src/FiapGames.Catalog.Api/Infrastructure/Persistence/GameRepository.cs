@@ -1,5 +1,6 @@
 using FiapGames.Catalog.Api.Application.Abstractions;
 using FiapGames.Catalog.Api.Domain;
+using FiapGames.Shared.Infrastructure;
 using FiapGames.Shared.Kernel.Pagination;
 using Microsoft.EntityFrameworkCore;
 
@@ -42,7 +43,7 @@ public sealed class GameRepository : IGameRepository
         var query = _context.Games.AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(title))
-            query = query.Where(g => EF.Functions.ILike(g.Title, $"%{title}%"));
+            query = query.Where(g => EF.Functions.ILike(g.Title, $"%{LikePattern.Escape(title)}%", LikePattern.EscapeCharacter));
         if (!string.IsNullOrWhiteSpace(genre))
             query = query.Where(g => g.Genre == genre);
         if (!string.IsNullOrWhiteSpace(platform))
