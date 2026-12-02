@@ -18,6 +18,15 @@ public class Game : Entity
 
     public DateOnly ReleaseDate { get; private set; }
 
+    /// <summary>
+    /// Mean of the visible reviews' ratings, null while there are none. A derived copy kept here (not the
+    /// source of truth: the reviews live in MongoDB) so the catalog can sort and filter by rating with
+    /// plain SQL. Recomputed asynchronously after every review change (notes.md 108).
+    /// </summary>
+    public decimal? RatingAverage { get; private set; }
+
+    public int RatingCount { get; private set; }
+
     private Game() { }
 
     public Game(string title, string genre, string platform, decimal price, DateOnly releaseDate, string? description = null, string? coverImageUrl = null)
@@ -29,6 +38,13 @@ public class Game : Entity
         ReleaseDate = releaseDate;
         Description = description;
         CoverImageUrl = coverImageUrl;
+    }
+
+    public void SetRating(decimal? average, int count)
+    {
+        RatingAverage = count == 0 ? null : average;
+        RatingCount = count;
+        Touch();
     }
 
     public void UpdateDetails(string title, string genre, string platform, decimal price, DateOnly releaseDate, string? description, string? coverImageUrl)

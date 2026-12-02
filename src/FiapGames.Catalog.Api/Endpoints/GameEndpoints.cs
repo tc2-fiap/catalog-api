@@ -41,10 +41,11 @@ public static class GameEndpoints
             decimal? maxPrice,
             string? sortBy,
             string? sortDir,
+            double? minRating,
             IGameService service,
             CancellationToken cancellationToken) =>
         {
-            var result = await service.SearchAsync(request, title, genre, platform, minPrice, maxPrice, sortBy, sortDir, cancellationToken);
+            var result = await service.SearchAsync(request, title, genre, platform, minPrice, maxPrice, sortBy, sortDir, minRating, cancellationToken);
             return Results.Ok(result);
         });
 

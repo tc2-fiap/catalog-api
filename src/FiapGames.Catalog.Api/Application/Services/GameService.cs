@@ -74,6 +74,7 @@ public sealed class GameService : IGameService
         decimal? maxPrice,
         string? sortBy,
         string? sortDir,
+        double? minRating = null,
         CancellationToken cancellationToken = default)
     {
         // The catalog list is the hot, read-heavy query. Cached per distinct
@@ -81,11 +82,11 @@ public sealed class GameService : IGameService
         // orphans every cached list at once (IDistributedCache can't delete by
         // pattern) — the orphans simply expire after ListTtl.
         var version = await _cache.GetAsync<string>(ListVersionKey, cancellationToken) ?? "0";
-        var key = ListKey(version, request, title, genre, platform, minPrice, maxPrice, sortBy, sortDir);
+        var key = ListKey(version, request, title, genre, platform, minPrice, maxPrice, sortBy, sortDir, minRating);
 
         return await _cache.GetOrSetAsync(key, ListTtl, async () =>
         {
-            var paged = await _repository.SearchPagedAsync(request, title, genre, platform, minPrice, maxPrice, sortBy, sortDir, cancellationToken);
+            var paged = await _repository.SearchPagedAsync(request, title, genre, platform, minPrice, maxPrice, sortBy, sortDir, minRating, cancellationToken);
             var items = paged.Items.Select(GameResponse.FromDomain).ToList();
             return new PagedResult<GameResponse>(items, paged.TotalCount, paged.Page, paged.PageSize);
         }, cancellationToken);
@@ -132,6 +133,26 @@ public sealed class GameService : IGameService
         return Result.Success();
     }
 
+    public async Task<bool> UpdateRatingAsync(Guid id, decimal? average, int count, CancellationToken cancellationToken = default)
+    {
+        var game = await _repository.GetByIdAsync(id, cancellationToken);
+        if (game is null)
+            return false;
+
+        if (game.RatingCount == count && game.RatingAverage == (count == 0 ? null : average))
+            return true; // already what it should be: a redelivered event changes nothing
+
+        game.SetRating(average, count);
+        _repository.Update(game);
+        await _repository.SaveChangesAsync(cancellationToken);
+
+        await _cache.RemoveAsync(GameKey(id), cancellationToken);
+        await InvalidateListsAsync(cancellationToken);
+
+        _logger.LogInformation("Game {GameId} rating is now {Average} over {Count} reviews", id, average, count);
+        return true;
+    }
+
     private static string GameKey(Guid id) => $"catalog:game:{id}";
 
     private Task InvalidateListsAsync(CancellationToken cancellationToken) =>
@@ -139,11 +160,11 @@ public sealed class GameService : IGameService
 
     private static string ListKey(
         string version, PagedRequest request, string? title, string? genre, string? platform,
-        decimal? minPrice, decimal? maxPrice, string? sortBy, string? sortDir)
+        decimal? minPrice, decimal? maxPrice, string? sortBy, string? sortDir, double? minRating)
     {
         // Hashed so arbitrary user-supplied filter text never becomes an
         // unbounded or odd-character Redis key.
-        var raw = string.Join('|', request.Page, request.PageSize, title, genre, platform, minPrice, maxPrice, sortBy, sortDir);
+        var raw = string.Join('|', request.Page, request.PageSize, title, genre, platform, minPrice, maxPrice, sortBy, sortDir, minRating);
         return $"catalog:list:{version}:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(raw)))}";
     }
 }

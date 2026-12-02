@@ -53,6 +53,14 @@ namespace FiapGames.Catalog.Api.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("Price")
                         .HasColumnType("numeric(10,2)");
 
+                    b.Property<decimal?>("RatingAverage")
+                        .HasColumnType("numeric(3,2)");
+
+                    b.Property<int>("RatingCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<DateOnly>("ReleaseDate")
                         .HasColumnType("date");
 

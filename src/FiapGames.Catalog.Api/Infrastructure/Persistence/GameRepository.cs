@@ -36,6 +36,7 @@ public sealed class GameRepository : IGameRepository
         decimal? maxPrice,
         string? sortBy,
         string? sortDir,
+        double? minRating = null,
         CancellationToken cancellationToken = default)
     {
         var query = _context.Games.AsQueryable();
@@ -50,6 +51,11 @@ public sealed class GameRepository : IGameRepository
             query = query.Where(g => g.Price >= minPrice.Value);
         if (maxPrice.HasValue)
             query = query.Where(g => g.Price <= maxPrice.Value);
+        if (minRating.HasValue)
+        {
+            var floor = (decimal)minRating.Value;
+            query = query.Where(g => g.RatingAverage != null && g.RatingAverage >= floor);
+        }
 
         var descending = string.Equals(sortDir, "desc", StringComparison.OrdinalIgnoreCase);
         query = sortBy?.ToLowerInvariant() switch
@@ -58,6 +64,13 @@ public sealed class GameRepository : IGameRepository
             "platform" => descending ? query.OrderByDescending(g => g.Platform) : query.OrderBy(g => g.Platform),
             "genre" => descending ? query.OrderByDescending(g => g.Genre) : query.OrderBy(g => g.Genre),
             "title" => descending ? query.OrderByDescending(g => g.Title) : query.OrderBy(g => g.Title),
+            // Unrated games always sort last, in both directions, then more reviews first, then by title, so the
+            // order is stable across pages (notes.md 108).
+            "rating" => (descending
+                    ? query.OrderBy(g => g.RatingAverage == null).ThenByDescending(g => g.RatingAverage)
+                    : query.OrderBy(g => g.RatingAverage == null).ThenBy(g => g.RatingAverage))
+                .ThenByDescending(g => g.RatingCount)
+                .ThenBy(g => g.Title),
             _ => descending ? query.OrderByDescending(g => g.CreatedAtUtc) : query.OrderBy(g => g.CreatedAtUtc),
         };
 

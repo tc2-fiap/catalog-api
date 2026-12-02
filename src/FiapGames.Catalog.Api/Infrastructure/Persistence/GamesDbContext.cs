@@ -25,6 +25,8 @@ public sealed class GamesDbContext : DbContext
             builder.Property(g => g.Description).HasMaxLength(2000);
             builder.Property(g => g.CoverImageUrl).HasMaxLength(2048);
             builder.Property(g => g.Price).HasColumnType("numeric(10,2)");
+            builder.Property(g => g.RatingAverage).HasColumnType("numeric(3,2)");
+            builder.Property(g => g.RatingCount).HasDefaultValue(0);
         });
     }
 }

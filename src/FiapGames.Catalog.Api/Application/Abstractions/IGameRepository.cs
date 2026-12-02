@@ -15,5 +15,6 @@ public interface IGameRepository : IRepository<Game>
         decimal? maxPrice,
         string? sortBy,
         string? sortDir,
+        double? minRating = null,
         CancellationToken cancellationToken = default);
 }

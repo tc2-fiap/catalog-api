@@ -17,6 +17,8 @@ data:
   REDIS_PORT: {{ .Values.redis.port | quote }}
   RABBITMQ_HOST: "rabbitmq"
   RABBITMQ_VIRTUALHOST: "/"
+  ORDERS_BASE_URL: {{ .Values.orders.baseUrl | quote }}
+  USERS_BASE_URL: {{ .Values.users.baseUrl | quote }}
   QUOTATION_FRANKFURTER_BASE_URL: {{ .Values.quotation.frankfurterBaseUrl | quote }}
   QUOTATION_EXCHANGERATE_BASE_URL: {{ .Values.quotation.exchangeRateApiBaseUrl | quote }}
   QUOTATION_CACHE_TTL_MINUTES: {{ .Values.quotation.cacheTtlMinutes | quote }}

@@ -25,6 +25,14 @@ redis:
   host: redis
   port: "6379"
 
+# Service-to-service calls made when a review is saved or listed (notes.md 108): whether the author bought the game
+# (orders-api) and the reviewers' masked names (users-api). Failures degrade to "unknown" / a generic name.
+orders:
+  baseUrl: "http://orders-api:8080"
+
+users:
+  baseUrl: "http://users-api:8080"
+
 quotation:
   frankfurterBaseUrl: https://api.frankfurter.dev
   exchangeRateApiBaseUrl: https://open.er-api.com

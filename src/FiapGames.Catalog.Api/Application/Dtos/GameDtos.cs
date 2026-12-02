@@ -27,7 +27,9 @@ public sealed record GameResponse(
     DateOnly ReleaseDate,
     string? Description,
     string? CoverImageUrl,
-    DateTime CreatedAtUtc)
+    DateTime CreatedAtUtc,
+    decimal? RatingAverage = null,
+    int RatingCount = 0)
 {
     public static GameResponse FromDomain(Domain.Game game) => new(
         game.Id,
@@ -38,5 +40,7 @@ public sealed record GameResponse(
         game.ReleaseDate,
         game.Description,
         game.CoverImageUrl,
-        game.CreatedAtUtc);
+        game.CreatedAtUtc,
+        game.RatingAverage,
+        game.RatingCount);
 }

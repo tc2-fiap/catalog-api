@@ -6,6 +6,7 @@ using FiapGames.Catalog.Api.Domain;
 using FiapGames.Catalog.Api.Endpoints;
 using FiapGames.Catalog.Api.Infrastructure.Caching;
 using FiapGames.Catalog.Api.Infrastructure.Http;
+using FiapGames.Catalog.Api.Infrastructure.Messaging;
 using FiapGames.Catalog.Api.Infrastructure.Mongo;
 using FiapGames.Catalog.Api.Infrastructure.Persistence;
 using FiapGames.Shared.Infrastructure.Extensions;
@@ -53,6 +54,21 @@ builder.Services.AddGlobalExceptionHandling();
 builder.Services.AddScoped<IGameRepository, GameRepository>();
 builder.Services.AddScoped<IGameService, GameService>();
 builder.Services.AddScoped<IReviewService, ReviewService>();
+builder.Services.AddScoped<IReviewEventPublisher, MassTransitReviewEventPublisher>();
+builder.Services.AddHostedService<RatingReconciliationService>();
+
+// Service-to-service calls made when a review is saved or listed (notes.md 108). Short timeouts and a failure
+// that degrades to "unknown" / a generic name: the catalog must keep working when orders-api or users-api is down.
+builder.Services.AddHttpClient<IPurchaseChecker, OrdersApiPurchaseChecker>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["Orders:BaseUrl"] ?? "http://orders-api:8080");
+    client.Timeout = TimeSpan.FromSeconds(2);
+});
+builder.Services.AddHttpClient<IUserDirectory, UsersApiDirectory>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["Users:BaseUrl"] ?? "http://users-api:8080");
+    client.Timeout = TimeSpan.FromSeconds(2);
+});
 builder.Services.AddValidatorsFromAssemblyContaining<CreateGameRequestValidator>();
 
 // Frankfurter tried first, ExchangeRate-API as fallback — order comes from
@@ -144,6 +160,8 @@ builder.Services.AddHealthChecks();
 builder.Services.AddMassTransit(x =>
 {
     x.AddConsumer<TokenRevokedConsumer>();
+    x.AddConsumer<GameReviewsChangedConsumer>();
+    x.AddConsumer<OrderPaidConsumer>();
 
     x.UsingRabbitMq((context, cfg) =>
     {
@@ -163,6 +181,20 @@ builder.Services.AddMassTransit(x =>
         cfg.ReceiveEndpoint("catalog-api-token-revoked", e =>
         {
             e.ConfigureConsumer<TokenRevokedConsumer>(context);
+        });
+
+        // catalog-api's own event: it publishes GameReviewsChangedEvent when a review changes and consumes it here
+        // to recompute the game's rating asynchronously (notes.md 108).
+        cfg.ReceiveEndpoint("catalog-api-reviews-changed", e =>
+        {
+            e.ConfigureConsumer<GameReviewsChangedConsumer>(context);
+        });
+
+        // orders-api's OrderPaidEvent, used only to turn the "bought it" tag on the buyer's existing reviews of those
+        // games (notes.md 109): a deliberate, narrow exception to catalog-api consuming no purchase events (notes.md 1).
+        cfg.ReceiveEndpoint("catalog-api-order-paid", e =>
+        {
+            e.ConfigureConsumer<OrderPaidConsumer>(context);
         });
     });
 });

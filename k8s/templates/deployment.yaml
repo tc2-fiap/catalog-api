@@ -212,6 +212,16 @@ spec:
                 configMapKeyRef:
                   name: jwt-config
                   key: JWT_EXPIRY_MINUTES
+            - name: Orders__BaseUrl
+              valueFrom:
+                configMapKeyRef:
+                  name: catalog-api-config
+                  key: ORDERS_BASE_URL
+            - name: Users__BaseUrl
+              valueFrom:
+                configMapKeyRef:
+                  name: catalog-api-config
+                  key: USERS_BASE_URL
             - name: Quotation__FrankfurterBaseUrl
               valueFrom:
                 configMapKeyRef:
