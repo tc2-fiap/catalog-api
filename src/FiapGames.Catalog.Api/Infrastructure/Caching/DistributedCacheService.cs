@@ -16,13 +16,15 @@ public sealed class DistributedCacheService : ICacheService
 
     private readonly IDistributedCache _cache;
     private readonly ILogger<DistributedCacheService> _logger;
+    private readonly IBusinessMetrics _metrics;
     private readonly TimeProvider _time;
     private long _skipUntilTicks;
 
-    public DistributedCacheService(IDistributedCache cache, ILogger<DistributedCacheService> logger, TimeProvider? timeProvider = null)
+    public DistributedCacheService(IDistributedCache cache, ILogger<DistributedCacheService> logger, IBusinessMetrics metrics, TimeProvider? timeProvider = null)
     {
         _cache = cache;
         _logger = logger;
+        _metrics = metrics;
         _time = timeProvider ?? TimeProvider.System;
     }
 
@@ -34,17 +36,24 @@ public sealed class DistributedCacheService : ICacheService
     public async Task<T?> GetAsync<T>(string key, CancellationToken cancellationToken = default) where T : class
     {
         if (IsCoolingDown)
+        {
+            // The backend is being skipped after a failure: for the hit rate that is a lookup the cache could not serve.
+            _metrics.CacheLookup(CacheResult.Error);
             return null;
+        }
 
         try
         {
             var bytes = await _cache.GetAsync(key, cancellationToken);
-            return bytes is null ? null : JsonSerializer.Deserialize<T>(bytes, Json);
+            var value = bytes is null ? null : JsonSerializer.Deserialize<T>(bytes, Json);
+            _metrics.CacheLookup(value is null ? CacheResult.Miss : CacheResult.Hit);
+            return value;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Redis down, timeout, or a stale/incompatible payload: treat as a miss.
             TripBreaker();
+            _metrics.CacheLookup(CacheResult.Error);
             _logger.LogWarning(ex, "Cache read failed for {CacheKey}; skipping the cache for {CoolDown}s", key, CoolDown.TotalSeconds);
             return null;
         }

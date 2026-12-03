@@ -19,7 +19,8 @@ public class QuotationServiceTests
     // QuotationService -> ICacheService -> IDistributedCache round trip, not a mock.
     private readonly ICacheService _cache = new DistributedCacheService(
         new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())),
-        Substitute.For<ILogger<DistributedCacheService>>());
+        Substitute.For<ILogger<DistributedCacheService>>(),
+        Substitute.For<IBusinessMetrics>());
     private readonly QuotationService _sut;
 
     public QuotationServiceTests()

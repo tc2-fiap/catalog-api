@@ -9,6 +9,7 @@ using FiapGames.Catalog.Api.Infrastructure.Http;
 using FiapGames.Catalog.Api.Infrastructure.Messaging;
 using FiapGames.Catalog.Api.Infrastructure.Mongo;
 using FiapGames.Catalog.Api.Infrastructure.Persistence;
+using FiapGames.Catalog.Api.Infrastructure.Telemetry;
 using FiapGames.Shared.Infrastructure.Extensions;
 using FluentValidation;
 using MassTransit;
@@ -128,6 +129,7 @@ else
 {
     builder.Services.AddDistributedMemoryCache();
 }
+builder.Services.AddSingleton<IBusinessMetrics, PrometheusBusinessMetrics>();
 builder.Services.AddSingleton<ICacheService, DistributedCacheService>();
 
 builder.Services.AddEndpointsApiExplorer();

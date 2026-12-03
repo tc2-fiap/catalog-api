@@ -17,6 +17,7 @@ public class ReviewServiceTests
     private readonly IPurchaseChecker _purchases = Substitute.For<IPurchaseChecker>();
     private readonly IUserDirectory _users = Substitute.For<IUserDirectory>();
     private readonly IReviewEventPublisher _events = Substitute.For<IReviewEventPublisher>();
+    private readonly IBusinessMetrics _metrics = Substitute.For<IBusinessMetrics>();
     private readonly ReviewService _sut;
 
     private readonly Game _game = new("Hollow Knight", "Metroidvania", "PC", 14.99m, new DateOnly(2017, 2, 24));
@@ -26,7 +27,7 @@ public class ReviewServiceTests
 
     public ReviewServiceTests()
     {
-        _sut = new ReviewService(_reviews, _games, _cache, _purchases, _users, _events, Substitute.For<ILogger<ReviewService>>());
+        _sut = new ReviewService(_reviews, _games, _cache, _purchases, _users, _events, _metrics, Substitute.For<ILogger<ReviewService>>());
         _player = new ReviewViewer(_userId, false, "player-token");
         _games.GetByIdAsync(_game.Id, Arg.Any<CancellationToken>()).Returns(_game);
         _users.GetDisplayNamesAsync(Arg.Any<IEnumerable<Guid>>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
@@ -296,6 +297,46 @@ public class ReviewServiceTests
         Assert.True(result.IsSuccess);
         await _cache.Received(1).RemoveAsync($"catalog:reviews:summary:{_game.Id}", Arg.Any<CancellationToken>());
         await _events.Received(1).PublishReviewsChangedAsync(_game.Id, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task DeleteAsync_CountsADeletedReview_AndAFailedOneCountsNothing()
+    {
+        _reviews.GetByUserAsync(_game.Id, _userId, Arg.Any<CancellationToken>()).Returns(Review());
+        _reviews.DeleteAsync(_game.Id, _userId, Arg.Any<CancellationToken>()).Returns(true);
+
+        await _sut.DeleteAsync(_game.Id, _userId);
+        _metrics.Received(1).ReviewChanged(ReviewAction.Deleted);
+
+        _reviews.GetByUserAsync(_game.Id, _userId, Arg.Any<CancellationToken>()).Returns((GameReview?)null);
+        await _sut.DeleteAsync(_game.Id, _userId);
+        _metrics.Received(1).ReviewChanged(Arg.Any<ReviewAction>());
+    }
+
+    [Fact]
+    public async Task UpsertAsync_CountsCreatedForAFirstReview_AndUpdatedForAnEdit()
+    {
+        _reviews.UpsertAsync(_game.Id, _userId, 4, "good", Arg.Any<bool?>(), Arg.Any<CancellationToken>()).Returns(Review());
+
+        _reviews.GetByUserAsync(_game.Id, _userId, Arg.Any<CancellationToken>()).Returns((GameReview?)null);
+        await _sut.UpsertAsync(_game.Id, _userId, new UpsertReviewRequest(4, "good"), "tok");
+        _metrics.Received(1).ReviewChanged(ReviewAction.Created);
+        _metrics.DidNotReceive().ReviewChanged(ReviewAction.Updated);
+
+        _reviews.GetByUserAsync(_game.Id, _userId, Arg.Any<CancellationToken>()).Returns(Review());
+        await _sut.UpsertAsync(_game.Id, _userId, new UpsertReviewRequest(4, "good"), "tok");
+        _metrics.Received(1).ReviewChanged(ReviewAction.Updated);
+    }
+
+    [Fact]
+    public async Task UpsertAsync_WhenTheGameDoesNotExist_CountsNothing()
+    {
+        var missing = Guid.NewGuid();
+        _games.GetByIdAsync(missing, Arg.Any<CancellationToken>()).Returns((Game?)null);
+
+        await _sut.UpsertAsync(missing, _userId, new UpsertReviewRequest(5, "great"));
+
+        _metrics.DidNotReceiveWithAnyArgs().ReviewChanged(default);
     }
 
     [Fact]

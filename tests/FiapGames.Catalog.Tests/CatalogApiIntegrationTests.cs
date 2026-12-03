@@ -52,6 +52,27 @@ public class CatalogApiIntegrationTests : IDisposable
     }
 
     [SkippableFact]
+    public async Task Metrics_count_cache_lookups_and_reviews_without_exposing_who_or_what()
+    {
+        var game = await CreateGame("Metrics " + Guid.NewGuid().ToString("N")[..6]);
+        var user = Guid.NewGuid();
+        var player = Player(user);
+        // Here the cache is the in-process fallback (no Redis), so hits and misses are real; the error series stays at zero.
+        Assert.Equal(HttpStatusCode.OK, (await player.GetAsync($"/api/catalog/{game.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await player.GetAsync($"/api/catalog/{game.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await player.PutAsJsonAsync($"/api/catalog/{game.Id}/reviews/mine", new { rating = 5, comment = "great" })).StatusCode);
+
+        var metrics = await (await F.CreateClient().GetAsync("/metrics")).Content.ReadAsStringAsync();
+
+        Assert.Matches(@"fiapgames_catalog_cache_requests_total\{result=""hit""\} [1-9]", metrics);
+        Assert.Matches(@"fiapgames_catalog_cache_requests_total\{result=""miss""\} [1-9]", metrics);
+        Assert.Contains("fiapgames_catalog_cache_requests_total{result=\"error\"}", metrics);
+        Assert.Matches(@"fiapgames_catalog_reviews_total\{action=""created""\} [1-9]", metrics);
+        Assert.DoesNotContain(game.Id.ToString(), metrics);
+        Assert.DoesNotContain(user.ToString(), metrics);
+    }
+
+    [SkippableFact]
     public async Task The_catalog_is_seeded_on_first_start_and_any_signed_in_user_can_search_it()
     {
         var page = await Player().GetFromJsonAsync<JsonElement>("/api/catalog?pageSize=5&sortBy=rating&sortDir=desc");

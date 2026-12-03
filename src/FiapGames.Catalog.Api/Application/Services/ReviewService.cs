@@ -20,6 +20,7 @@ public sealed class ReviewService : IReviewService
     private readonly IPurchaseChecker _purchases;
     private readonly IUserDirectory _users;
     private readonly IReviewEventPublisher _events;
+    private readonly IBusinessMetrics _metrics;
     private readonly ILogger<ReviewService> _logger;
 
     public ReviewService(
@@ -29,6 +30,7 @@ public sealed class ReviewService : IReviewService
         IPurchaseChecker purchases,
         IUserDirectory users,
         IReviewEventPublisher events,
+        IBusinessMetrics metrics,
         ILogger<ReviewService> logger)
     {
         _reviews = reviews;
@@ -37,6 +39,7 @@ public sealed class ReviewService : IReviewService
         _purchases = purchases;
         _users = users;
         _events = events;
+        _metrics = metrics;
         _logger = logger;
     }
 
@@ -57,6 +60,7 @@ public sealed class ReviewService : IReviewService
         var review = await _reviews.UpsertAsync(gameId, userId, request.Rating, request.Comment, purchased, cancellationToken);
         await _cache.RemoveAsync(SummaryKey(gameId), cancellationToken);
         await _events.PublishReviewsChangedAsync(gameId, cancellationToken);
+        _metrics.ReviewChanged(existing is null ? ReviewAction.Created : ReviewAction.Updated);
 
         _logger.LogInformation("Review {ReviewId} saved for game {GameId}", review.Id, gameId);
 
@@ -138,6 +142,7 @@ public sealed class ReviewService : IReviewService
         await _reviews.DeleteAsync(gameId, userId, cancellationToken);
         await _cache.RemoveAsync(SummaryKey(gameId), cancellationToken);
         await _events.PublishReviewsChangedAsync(gameId, cancellationToken);
+        _metrics.ReviewChanged(ReviewAction.Deleted);
 
         _logger.LogInformation("Review for game {GameId} removed by its author", gameId);
         return Result.Success();
